@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Memory Game with Images</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6fb;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .game {
+      max-width: 640px;
+      width: 100%;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 20px;
+      margin-bottom: 10px;
+    }
+
+    .status {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+      gap: 10px;
+    }
+
+    .card {
+      background: #dcdffa;
+      border-radius: 8px;
+      height: 90px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.2s, background 0.2s;
+      overflow: hidden;
+    }
+
+    .card:hover {
+      transform: scale(1.03);
+    }
+
+    .card.flipped,
+    .card.matched {
+      background: #ffffff;
+      cursor: default;
+    }
+
+    .card.matched {
+      background: #c8f7c5;
+    }
+
+    .card span,
+    .card img {
+      visibility: hidden;
+      max-width: 80%;
+      max-height: 80%;
+    }
+
+    .card.flipped span,
+    .card.flipped img,
+    .card.matched span,
+    .card.matched img {
+      visibility: visible;
+    }
+
+    .controls {
+      margin-top: 15px;
+      text-align: center;
+    }
+
+    button {
+      padding: 8px 16px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .done {
+      margin-top: 10px;
+      text-align: center;
+      font-weight: bold;
+      color: #2c7a2c;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<div class="game">
+  <h1>Memory Game with Images</h1>
+
+  <div class="status">
+    <div>Time: <span id="time">0</span>s</div>
+    <div>Moves: <span id="moves">0</span></div>
+  </div>
+
+  <div id="grid" class="grid" role="application"></div>
+
+  <div class="controls">
+    <button id="reset">Reset</button>
+  </div>
+
+  <div id="done" class="done">All pairs found!</div>
+</div>
+
+<script>
+  class Card {
+    constructor(data, uid) {
+      this.id = data.id;
+      this.label = data.label;
+      this.content = data.content;
+      this.alt = data.alt || '';
+
+      this.uid = uid;
+      this.flipped = false;
+      this.matched = false;
+
+      this.el = this.createElement();
+    }
+
+    createElement() {
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.dataset.uid = this.uid;
+      div.setAttribute('aria-label', this.label);
+
+      // If content is a URL, render as image
+      if (this.content.startsWith('http')) {
+        div.innerHTML = `<img src="${this.content}" alt="${this.alt || this.label}" />`;
+      } else {
+        div.innerHTML = `<span>${this.content}</span>`;
+      }
+
+      return div;
+    }
+
+    flip() {
+      if (this.flipped || this.matched) return;
+      this.flipped = true;
+      this.el.classList.add('flipped');
+    }
+
+    hide() {
+      this.flipped = false;
+      this.el.classList.remove('flipped');
+    }
+
+    match() {
+      this.matched = true;
+      this.el.classList.add('matched');
+    }
+  }
+
+  class MemoryGame {
+    constructor(container, cardData) {
+      this.container = container;
+      this.cardData = cardData;
+
+      this.cards = [];
+      this.flipped = [];
+      this.moves = 0;
+      this.time = 0;
+      this.timer = null;
+
+      this.init();
+    }
+
+    init() {
+      document.getElementById('reset').onclick = () => this.reset();
+      this.reset();
+    }
+
+    reset() {
+      this.container.innerHTML = '';
+      this.cards = [];
+      this.flipped = [];
+      this.moves = 0;
+      this.time = 0;
+
+      clearInterval(this.timer);
+      this.timer = null;
+
+      document.getElementById('moves').textContent = 0;
+      document.getElementById('time').textContent = 0;
+      document.getElementById('done').style.display = 'none';
+
+      const deck = this.buildDeck(this.cardData);
+      this.render(deck);
+    }
+
+    buildDeck(data) {
+      const pairs = data.flatMap(item => [
+        { ...item },
+        { ...item }
+      ]);
+
+      return pairs
+        .map((item, index) => new Card(item, index))
+        .sort(() => Math.random() - 0.5);
+    }
+
+    render(deck) {
+      deck.forEach(card => {
+        card.el.onclick = () => this.handleFlip(card);
+        this.cards.push(card);
+        this.container.appendChild(card.el);
+      });
+    }
+
+    startTimer() {
+      if (this.timer) return;
+      this.timer = setInterval(() => {
+        this.time++;
+        document.getElementById('time').textContent = this.time;
+      }, 1000);
+    }
+
+    handleFlip(card) {
+      if (this.flipped.length === 2 || card.flipped) return;
+
+      this.startTimer();
+      card.flip();
+      this.flipped.push(card);
+
+      if (this.flipped.length === 2) {
+        this.moves++;
+        document.getElementById('moves').textContent = this.moves;
+        this.checkMatch();
+      }
+    }
+
+    checkMatch() {
+      const [a, b] = this.flipped;
+
+      if (a.id === b.id) {
+        a.match();
+        b.match();
+        this.flipped = [];
+
+        if (this.cards.every(card => card.matched)) {
+          clearInterval(this.timer);
+          document.getElementById('done').style.display = 'block';
+        }
+      } else {
+        setTimeout(() => {
+          a.hide();
+          b.hide();
+          this.flipped = [];
+        }, 800);
+      }
+    }
+  }
+
+  // ===== TEMPLATE DATA (IMAGE-BASED) =====
+  const cardTemplate = [
+    { id: 'apple',  label: 'Apple',  content: 'https://via.placeholder.com/80x80/ff6666/ffffff?text=🍎' },
+    { id: 'banana', label: 'Banana', content: 'https://via.placeholder.com/80x80/ffff66/000000?text=🍌' },
+    { id: 'grape',  label: 'Grape',  content: 'https://via.placeholder.com/80x80/9966ff/ffffff?text=🍇' },
+    { id: 'berry',  label: 'Berry',  content: 'https://via.placeholder.com/80x80/ff3399/ffffff?text=🍓' },
+    { id: 'pine',   label: 'Pineapple', content: 'https://via.placeholder.com/80x80/ffcc33/000000?text=🍍' },
+    { id: 'kiwi',   label: 'Kiwi',   content: 'https://via.placeholder.com/80x80/66cc66/ffffff?text=🥝' }
+  ];
+
+  // ===== GAME INIT =====
+  new MemoryGame(
+    document.getElementById('grid'),
+    cardTemplate
+  );
+</script>
+
+</body>
+</html>
